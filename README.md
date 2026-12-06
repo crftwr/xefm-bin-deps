@@ -2,8 +2,9 @@
 
 Binary dependencies for [XeFM](https://github.com/crftwr/xefm).
 
-Right now that means one thing: **libarchive for Windows**, built as a single
-self-contained `archive.dll`.
+Right now that means one thing: **libarchive**, built as a single self-contained
+library for the platforms that have none of their own — `archive.dll` for
+Windows, and `libarchive.so` for Android (XeFM Pocket).
 
 > **This repository exists to serve XeFM's builds.** The binaries are published
 > because XeFM's Windows users need somewhere to get them, not as a general
@@ -106,6 +107,30 @@ zip is the only format libarchive decrypts; the 7z and RAR5 readers refuse an
 encrypted entry unconditionally, with no build option involved. CNG is here to
 remove the OpenSSL dependency, not to add a format.
 
+## Android
+
+XeFM Pocket ships `libarchive-<version>-android-<abi>.zip` (`arm64-v8a`,
+`x86_64`) in its APK; its build downloads the asset pinned by tag and SHA-256.
+The zip has the same layout, with `bin/libarchive.so`.
+
+It is built with the NDK for API 29 and later, with zlib, bzip2, liblzma and
+libzstd linked in statically and bionic's iconv; it needs nothing but bionic's
+`libc.so`, `libm.so` and `libdl.so`. There is no crypto library (so no AES zip,
+which XeFM reads through Python anyway) and no XML library (so no xar). Its
+segments are aligned for 16 KB pages, as Google Play requires. bionic's libc is
+the process's own, so the C runtime trap above cannot happen here.
+
+```bash
+bash android/build-libarchive.sh            # arm64-v8a and x86_64
+```
+
+It needs the Android NDK (`ANDROID_NDK_HOME`, or the newest under
+`$ANDROID_HOME/ndk`) and CMake with Ninja (the SDK's `cmake` package has both).
+The result lands in `android/build/<abi>/`. A cross build cannot be loaded on
+the build host, so the codec check reads the codec names out of the binary, and
+the build refuses a library that needs anything outside Android or is not
+16 KB-aligned.
+
 ## Building it yourself
 
 Requires Windows with Visual Studio Build Tools (the C++ workload), plus CMake
@@ -124,7 +149,7 @@ Those hashes were taken from downloads whose OpenPGP signatures were verified
 against each project's published signing key, recorded in the same file — see
 [CLAUDE.md](CLAUDE.md#bumping-a-pinned-version) for the procedure to repeat when
 bumping one. bzip2 has no upstream CMake build, so
-[`windows/cmake/bzip2/CMakeLists.txt`](windows/cmake/bzip2/CMakeLists.txt) in
+[`cmake/bzip2/CMakeLists.txt`](cmake/bzip2/CMakeLists.txt) in
 this repository supplies one; the upstream tarball itself is used unmodified.
 
 The build also verifies itself before packaging — it checks that
@@ -146,9 +171,9 @@ unless a `python` of the target architecture is on PATH.
 
 ## Other platforms
 
-Only Windows is built here today, because it is the only platform XeFM supports
-that has no system libarchive. macOS and Linux builds are plausible later — the
-strongest case is macOS, whose system libarchive has no libzstd.
+Windows and Android are built here today, because they are the platforms XeFM
+supports that have no system libarchive. macOS and Linux builds are plausible
+later — the strongest case is macOS, whose system libarchive has no libzstd.
 
 [CLAUDE.md](CLAUDE.md) records what a second platform would and would not share:
 `sources.json` must stay the one place versions are pinned, the release layout

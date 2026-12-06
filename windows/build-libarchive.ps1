@@ -285,7 +285,7 @@ Invoke-CMakeBuild 'zlib' $SrcDirs['zlib'] @(
 )
 
 # bzip2, through the CMakeLists in this repo -- upstream ships none.
-Invoke-CMakeBuild 'bzip2' (Join-Path $WinRoot 'cmake\bzip2') @(
+Invoke-CMakeBuild 'bzip2' (Join-Path $RepoRoot 'cmake\bzip2') @(
     "-DBZIP2_SOURCE_DIR=$($SrcDirs['bzip2'])"
 )
 
