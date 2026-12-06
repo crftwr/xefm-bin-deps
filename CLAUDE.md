@@ -1,9 +1,9 @@
 # xefm-bin-deps — Claude Code Instructions
 
 This repository builds the **binary dependencies [XeFM](https://github.com/crftwr/xefm)
-cannot get from the system**. Today that is exactly one thing: libarchive for
-Windows, shipped as a single `archive.dll` with zlib, bzip2, liblzma and libzstd
-linked into it.
+cannot get from the system**. Today that is exactly one thing: libarchive, as a
+single library with zlib, bzip2, liblzma and libzstd linked into it — `archive.dll`
+for Windows and `libarchive.so` per ABI for Android (XeFM Pocket).
 
 It is a separate repository from XeFM on purpose. That DLL statically links four
 compression libraries with their own vulnerability cycles; keeping them here means
@@ -50,14 +50,14 @@ one without saying so explicitly.
 |------|-------|
 | Pinned upstream versions + hashes | `sources.json` (root) |
 | Windows build | `windows/build-libarchive.ps1` |
-| CMake for deps with no upstream CMake | `windows/cmake/<name>/CMakeLists.txt` |
-| Build trees, downloads, staged assets | `.cache/`, `windows/build/` (both gitignored) |
+| Android build | `android/build-libarchive.sh` |
+| CMake for deps with no upstream CMake | `cmake/<name>/CMakeLists.txt` (shared) |
+| Build trees, downloads, staged assets | `.cache/`, `windows/build/`, `android/build/` (all gitignored) |
 | End-user instructions | `README.md` |
 
-`windows/cmake/bzip2/CMakeLists.txt` will be needed by **every** platform (bzip2
-has no upstream CMake build anywhere). Move it to a top-level `cmake/` when a
-second build script wants it — **not before**. Same for anything else: do not
-hoist code into a shared location speculatively.
+`cmake/bzip2/CMakeLists.txt` is shared (bzip2 has no upstream CMake build
+anywhere); it moved there when the Android build became its second user. Do not
+hoist anything else into a shared location speculatively.
 
 ---
 
@@ -147,9 +147,14 @@ instead. Then rebuild every platform and cut one release.
 - **Never mutate a published asset.** If a build is wrong, cut the next revision.
   Deleting a release is only appropriate for one published minutes ago that
   nothing can have consumed.
-- After releasing, update `$LibarchiveTag` **and** `$LibarchiveSha256` together in
-  XeFM's `windows_app/build.ps1`. Changing one alone fails the hash check, so
-  this cannot break silently — but it will break the build.
+- After releasing, update the tag **and** the hash together in XeFM: the
+  Windows pins in `windows_app/build.ps1` (`$LibarchivePins`), the Android ones
+  in `android_app/stage_native.sh` (`LIBARCHIVE_TAG`, `libarchive_sha256`).
+  Changing one alone fails the hash check, so this cannot break silently — but
+  it will break the build.
+- A release that adds or rebuilds one platform carries the other platforms'
+  current assets too, byte for byte, so the newest tag always holds every
+  platform.
 - Release notes should say what the codec line is, since that is what determines
   which formats XeFM offers.
 
@@ -180,8 +185,8 @@ reach the locale the library reads.**
 
 ## Adding a platform
 
-Only Windows is built today, because it is the only platform XeFM supports with
-no system libarchive. The strongest case for a second is **macOS**, whose system
+Windows and Android are built today, because they are the platforms XeFM
+supports with no system libarchive. The strongest case for a second is **macOS**, whose system
 libarchive (3.7.4) has no libzstd — so a zstd-compressed member makes it reach for
 an external `zstd` binary.
 
@@ -233,6 +238,20 @@ to avoid it.
 - **No CNG, no XmlLite** — CommonCrypto replaces the first; for the second,
   either accept no xar support or take on libxml2, a dependency this repository
   has so far avoided.
+
+### Android notes
+
+- **macOS or Linux host**, NDK + CMake/Ninja; the NDK's toolchain file does the
+  cross setup. API 29 is XeFM Pocket's minSdk and the first with bionic iconv.
+- **Name every dependency by file** (`ZLIB_LIBRARY=…/libz.a` and so on): the
+  toolchain file confines `find_library` to the sysroot, which has its own
+  `libz.so`, and a finder that took it would link the device's zlib instead of
+  the pin. The `NEEDED` check is what would notice.
+- **16 KB pages**: `-Wl,-z,max-page-size=16384`, checked on every LOAD segment —
+  Google Play rejects a library without it.
+- **No C runtime trap**: bionic is always shared, and Python on Android runs in
+  `C.UTF-8`; non-ASCII names round-trip through 7z, iso and cpio on a device.
+- **macOS's /bin/bash is 3.2**: no associative arrays in the build script.
 
 ### Linux notes
 
