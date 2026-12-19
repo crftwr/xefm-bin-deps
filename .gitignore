@@ -4,3 +4,7 @@
 .cache/
 windows/build/
 android/build/
+
+# Per-machine editor and OS files.
+.vscode/settings.json
+.DS_Store
